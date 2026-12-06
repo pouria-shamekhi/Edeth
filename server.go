@@ -61,10 +61,12 @@ func (s *Server) setupRoutes() {
 	// API routes
 	s.mux.HandleFunc("/api/upload", s.handleUpload)
 	s.mux.HandleFunc("/api/stream", s.handleStream)
+	s.mux.HandleFunc("/api/download", s.handleDownload)
 	s.mux.HandleFunc("/api/browse", s.handleBrowse)
 	s.mux.HandleFunc("/api/drives", s.handleDrives)
 	s.mux.HandleFunc("/api/media-info", s.handleMediaInfo)
 	s.mux.HandleFunc("/api/watermark/remove", s.handleWatermarkRemove)
+	s.mux.HandleFunc("/api/audio/enhance", s.handleAudioEnhance)
 	s.mux.HandleFunc("/api/subtitle/add", s.handleSubtitleAdd)
 	s.mux.HandleFunc("/api/trim", s.handleTrim)
 	s.mux.HandleFunc("/api/audio/extract", s.handleAudioExtract)

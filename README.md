@@ -13,7 +13,14 @@ Remove audio watermarks using intelligent cross-correlation analysis and phase i
 - Provide the watermarked audio file and a raw watermark sample
 - Automatic watermark position detection via cross-correlation
 - Volume-aware phase cancellation with optimal gain computation
-- Supports MP3, WAV, FLAC, AAC, OGG, and more
+- Supports MP3, WAV, FLAC, AAC, OGG, and custom `.srm` files
+
+### 🧠 AI Audio Enhancer (RNNoise Neural Denoise & LUFS Normalizer) (New)
+Studio-grade voice cleanup and loudness normalization for both audio and video files:
+- **AI Neural Denoise (RNNoise)**: Uses an embedded `sh.rnnn` Recurrent Neural Network model via FFmpeg `arnndn` to cleanly separate speech from background noise without Python or external dependencies
+- **FFT & Non-Local Means Denoise**: Light, medium, and strong adaptive DSP noise reduction modes
+- **LUFS Loudness Normalization**: EBU R128 standards for YouTube/Spotify (`-14 LUFS`), Podcasts (`-16 LUFS`), Broadcast (`-23 LUFS`), and Dynamic Range Normalization
+- **Video-Safe**: Automatically preserves video streams losslessly (`-c:v copy`) while enhancing audio
 
 ### 📝 Add Subtitles
 Add subtitle tracks to video files with two modes:
@@ -22,7 +29,8 @@ Add subtitle tracks to video files with two modes:
 - Supports SRT, ASS, SSA, VTT formats
 
 ### ✂️ Trim Media
-Cut audio or video files with precise start and end timestamps using stream copy (no re-encoding for speed).
+Cut audio or video files with precise start and end timestamps using stream copy (no re-encoding for speed):
+- **Visual Dual-Handle Timeline**: Interactive range slider synced with live media preview and start/end timestamp inputs
 
 ### 🎵 Extract Audio
 Separate audio tracks from video files into your preferred format:
@@ -43,10 +51,11 @@ Target file size encoding and web optimization:
 - **Codecs**: H.264 (Universal) and H.265 / HEVC (30-40% smaller)
 - **Resolution scaling**: 1080p, 720p, 480p, 360p or original
 
-### 🎧 Waveform Visualizer & Interactive A/B Comparison Player (New)
-- **Zero-latency A/B Switch**: Toggle instantaneously between Original (Watermarked) and Cleaned Audio during live playback
+### 🎧 Waveform Visualizer, A/B Player & Direct Download (New)
+- **Zero-latency A/B Switch**: Toggle instantaneously between Original and Processed Audio during live playback (available on Watermark Remover & Audio Enhancer)
 - **Interactive Canvas Waveform**: Visual timeline with highlighted markers on detected watermark timestamps
-- **Media Previews Everywhere**: Embedded audio and video preview players across all feature pages (Watermark, Trim, Extract, Merge, Subtitle, Compress)
+- **Media Previews Everywhere**: Embedded audio and video preview players across all feature pages (Watermark, Audio Enhancer, Trim, Extract, Merge, Subtitle, Compress)
+- **Direct Browser Download**: One-click **Download** button (`/api/download`) on every output player for Docker & remote workflows
 - **On-the-fly `.srm` decoding**: Streams custom binary planar SRM watermarks directly into browser-compatible WAV audio via HTTP Range requests
 
 ### 📡 Real-Time SSE Logging & Terminal Console (New)
@@ -61,7 +70,7 @@ Browse your filesystem with a beautiful modal file browser:
 
 ## Requirements
 
-- **Go 1.21+** (if building from source)
+- **Go 1.25+** (if building from source; built and tested on Go 1.27)
 - **FFmpeg** in PATH (if running natively)
 - **Docker** & **Docker Compose** (optional, for zero-dependency containerized run)
 
@@ -91,18 +100,27 @@ The app opens automatically in your default browser at `http://localhost:8420`.
 
 ```
 edeth/
-├── main.go              # Entry point, embeds frontend, starts server
+├── main.go              # Entry point, embeds frontend & RNNoise model, starts server
 ├── server.go            # HTTP server, SSE progress, task management
 ├── handlers.go          # REST API handlers for all features
-├── ffmpeg.go            # FFmpeg/ffprobe wrapper with progress parsing
-├── watermark.go         # Watermark removal algorithm
-├── go.mod               # Go module definition
+├── ffmpeg.go            # Cross-platform FFmpeg/ffprobe wrapper with live stderr streaming
+├── watermark.go         # Watermark removal DSP engine (FFT + phase cancellation)
+├── handlers_test.go     # End-to-end API & FFmpeg pipeline tests
+├── watermark_test.go    # Watermark removal verification tests
+├── Dockerfile           # Multi-stage Alpine + Go + FFmpeg container build
+├── docker-compose.yml   # One-command containerized deployment
+├── go.mod               # Go module definition (Go 1.25+)
+├── models/
+│   └── sh.rnnn          # Embedded RNNoise neural network model for AI denoise
+├── samples/             # Sample watermarked tracks & references for testing
 ├── frontend/
 │   ├── index.html       # SPA shell with sidebar navigation
+│   ├── img/
+│   │   └── logo.png     # Edeth AI Eye logo
 │   ├── css/
-│   │   └── style.css    # Complete dark theme styling
+│   │   └── style.css    # Dark obsidian & emerald glassmorphism theme
 │   └── js/
-│       ├── components.js    # Reusable UI components
+│       ├── components.js    # Reusable UI components, A/B player & visual timeline
 │       ├── filebrowser.js   # File browser modal
 │       └── app.js           # Router, page renderers, API calls
 └── README.md
@@ -125,8 +143,10 @@ edeth/
 | GET | `/api/browse?path=...` | Browse directory contents |
 | GET | `/api/media-info?path=...` | Get media file metadata |
 | GET | `/api/stream?path=...` | HTTP Range media stream & on-the-fly .srm to WAV transcode |
+| GET | `/api/download?path=...` | Direct browser file download (`Content-Disposition: attachment`) |
 | POST | `/api/upload` | High-throughput streaming upload directly to disk (O(1) RAM) |
 | POST | `/api/watermark/remove` | Remove audio watermark with FFT & phase cancellation |
+| POST | `/api/audio/enhance` | AI RNNoise neural denoise, FFT/NLM denoise & LUFS loudness normalization |
 | POST | `/api/video/compress` | Smart constrained bitrate & CRF video compressor |
 | POST | `/api/subtitle/add` | Add subtitles to video |
 | POST | `/api/trim` | Trim audio/video |

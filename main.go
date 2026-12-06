@@ -12,6 +12,9 @@ import (
 //go:embed frontend
 var frontendFS embed.FS
 
+//go:embed models/sh.rnnn
+var rnnoiseModelBytes []byte
+
 func main() {
 	port := 8420
 	if envPort := os.Getenv("PORT"); envPort != "" {

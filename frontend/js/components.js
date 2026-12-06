@@ -24,6 +24,7 @@ const EdethUI = {
     info: '<circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>',
     upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>',
     compress: '<path d="M4 14h6m-6 0l3-3m-3 3l3 3"/><path d="M20 10h-6m6 0l-3-3m3 3l-3 3"/><rect x="2" y="3" width="20" height="18" rx="2"/>',
+    enhance: '<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>',
     folderOpen: '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>'
   },
 
@@ -537,6 +538,26 @@ const EdethUI = {
     return header;
   },
 
+  // ---- Direct Download Link Helper ----
+  createDownloadBadgeHTML(filePath) {
+    const clean = EdethUI.cleanPathString(filePath);
+    const dlUrl = '/api/download?path=' + encodeURIComponent(clean);
+    const name = clean.split(/[/\\]/).pop();
+    return `
+      <div class="player-header-actions">
+        <span class="file-name" style="font-size:0.8rem; color:var(--text-muted);">${name}</span>
+        <a href="${dlUrl}" download="${name}" class="player-download-btn" title="Download output file">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          <span>Download</span>
+        </a>
+      </div>
+    `;
+  },
+
   // ---- Audio Preview Player ----
   createAudioPlayer(id, filePath, title = 'Audio Preview') {
     const card = document.createElement('div');
@@ -554,7 +575,7 @@ const EdethUI = {
           </svg>
           <span>${title}</span>
         </div>
-        <span class="file-name" style="font-size:0.8rem; color:var(--text-muted);">${EdethUI.cleanPathString(filePath).split(/[/\\]/).pop()}</span>
+        ${EdethUI.createDownloadBadgeHTML(filePath)}
       </div>
       <div class="custom-audio-player">
         <audio src="${streamUrl}" preload="metadata"></audio>
@@ -627,7 +648,7 @@ const EdethUI = {
           </svg>
           <span>${title}</span>
         </div>
-        <span style="font-size:0.8rem; color:var(--text-muted);">${EdethUI.cleanPathString(filePath).split(/[/\\]/).pop()}</span>
+        ${EdethUI.createDownloadBadgeHTML(filePath)}
       </div>
       <div class="video-preview-wrapper">
         <video controls preload="metadata" src="${streamUrl}"></video>
@@ -656,7 +677,7 @@ const EdethUI = {
           </svg>
           <span>Interactive Audio Quality Comparison (A/B)</span>
         </div>
-        <span style="font-size:0.8rem; color:var(--green-primary); font-weight:600;">Seamless Real-Time Switch</span>
+        ${EdethUI.createDownloadBadgeHTML(cleanPath)}
       </div>
 
       <div class="ab-switcher-bar">
@@ -878,5 +899,89 @@ const EdethUI = {
     setTimeout(drawWaveform, 100);
 
     return card;
+  },
+
+  // ---- Visual Dual-Handle Trim Timeline ----
+  createVisualTrimTimeline(id, duration, onRangeChange) {
+    const box = document.createElement('div');
+    box.className = 'trim-timeline-box';
+    box.id = id;
+
+    const total = Math.max(1, Math.round(duration * 10) / 10);
+
+    box.innerHTML = `
+      <div class="trim-timeline-header">
+        <div class="trim-timeline-title">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/>
+            <line x1="20" y1="4" x2="8.12" y2="15.88"/>
+            <line x1="14.47" y1="14.48" x2="20" y2="20"/>
+          </svg>
+          <span>Visual Trim Range</span>
+        </div>
+        <span class="trim-duration-badge">Selection: <strong class="trim-sel-len">${EdethUI.formatDuration(total)}</strong></span>
+      </div>
+      <div class="dual-range-wrapper">
+        <div class="dual-range-track"></div>
+        <div class="dual-range-fill"></div>
+        <input type="range" class="dual-range-input range-start" min="0" max="${total}" step="0.1" value="0">
+        <input type="range" class="dual-range-input range-end" min="0" max="${total}" step="0.1" value="${total}">
+      </div>
+      <div class="trim-timeline-footer">
+        <span class="trim-lbl-start">Start: 00:00:00</span>
+        <span class="trim-lbl-total">Total: ${EdethUI.formatDuration(total)}</span>
+        <span class="trim-lbl-end">End: ${EdethUI.formatDuration(total)}</span>
+      </div>
+    `;
+
+    const startSlider = box.querySelector('.range-start');
+    const endSlider = box.querySelector('.range-end');
+    const fill = box.querySelector('.dual-range-fill');
+    const lblStart = box.querySelector('.trim-lbl-start');
+    const lblEnd = box.querySelector('.trim-lbl-end');
+    const selLen = box.querySelector('.trim-sel-len');
+
+    const updateVisual = (emit = true) => {
+      let s = parseFloat(startSlider.value);
+      let e = parseFloat(endSlider.value);
+      if (s > e - 0.5) {
+        s = Math.max(0, e - 0.5);
+        startSlider.value = s;
+      }
+      const leftPct = (s / total) * 100;
+      const rightPct = (e / total) * 100;
+      fill.style.left = leftPct + '%';
+      fill.style.width = Math.max(0, rightPct - leftPct) + '%';
+
+      const sStr = EdethUI.formatDuration(s);
+      const eStr = EdethUI.formatDuration(e);
+      lblStart.textContent = 'Start: ' + sStr;
+      lblEnd.textContent = 'End: ' + eStr;
+      selLen.textContent = EdethUI.formatDuration(Math.max(0, e - s));
+
+      if (emit && onRangeChange) {
+        onRangeChange(s, e, sStr, eStr);
+      }
+    };
+
+    startSlider.addEventListener('input', () => updateVisual(true));
+    endSlider.addEventListener('input', () => {
+      let s = parseFloat(startSlider.value);
+      let e = parseFloat(endSlider.value);
+      if (e < s + 0.5) {
+        e = Math.min(total, s + 0.5);
+        endSlider.value = e;
+      }
+      updateVisual(true);
+    });
+
+    box.setRange = (s, e) => {
+      startSlider.value = Math.max(0, Math.min(s, total));
+      endSlider.value = Math.max(0, Math.min(e, total));
+      updateVisual(false);
+    };
+
+    updateVisual(false);
+    return box;
   }
 };

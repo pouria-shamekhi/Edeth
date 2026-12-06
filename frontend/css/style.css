@@ -1623,3 +1623,146 @@ input.time-input {
     flex-direction: column;
   }
 }
+
+
+/* ==========================================================================
+   Direct Download Button & Visual Trim Timeline
+   ========================================================================== */
+
+.player-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.player-download-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--radius-xs);
+  background: rgba(0, 230, 118, 0.12);
+  border: 1px solid rgba(0, 230, 118, 0.35);
+  color: var(--green-primary);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: var(--transition-fast);
+}
+
+.player-download-btn:hover {
+  background: var(--green-primary);
+  color: #06080c;
+  box-shadow: 0 0 14px rgba(0, 230, 118, 0.45);
+}
+
+.trim-timeline-box {
+  background: rgba(6, 9, 15, 0.75);
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-md);
+  padding: 16px 18px;
+  margin-bottom: 18px;
+}
+
+.trim-timeline-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+  font-size: 0.85rem;
+}
+
+.trim-timeline-title {
+  color: var(--green-primary);
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.trim-duration-badge {
+  font-family: 'Consolas', monospace;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.05);
+  padding: 3px 9px;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle);
+}
+
+.dual-range-wrapper {
+  position: relative;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  margin: 6px 0 10px;
+}
+
+.dual-range-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 3px;
+}
+
+.dual-range-fill {
+  position: absolute;
+  height: 6px;
+  background: linear-gradient(90deg, var(--green-dark), var(--green-primary));
+  border-radius: 3px;
+  box-shadow: 0 0 10px rgba(0, 230, 118, 0.45);
+  pointer-events: none;
+}
+
+.dual-range-input {
+  position: absolute;
+  width: 100%;
+  left: 0;
+  pointer-events: none;
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  margin: 0;
+  height: 6px;
+}
+
+.dual-range-input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  pointer-events: auto;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--green-primary);
+  border: 2px solid #06080c;
+  box-shadow: 0 0 10px rgba(0, 230, 118, 0.7);
+  cursor: grab;
+  transition: transform 0.15s ease;
+}
+
+.dual-range-input::-webkit-slider-thumb:hover {
+  transform: scale(1.2);
+}
+
+.dual-range-input::-moz-range-thumb {
+  pointer-events: auto;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--green-primary);
+  border: 2px solid #06080c;
+  box-shadow: 0 0 10px rgba(0, 230, 118, 0.7);
+  cursor: grab;
+}
+
+.trim-timeline-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: 'Consolas', monospace;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}

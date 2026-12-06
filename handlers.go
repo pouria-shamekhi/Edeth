@@ -1046,3 +1046,189 @@ func (s *Server) handleVideoCompress(w http.ResponseWriter, r *http.Request) {
 		"outputFile": req.OutputFile,
 	})
 }
+
+
+// handleDownload handles GET /api/download?path=... and forces a browser file download
+// with Content-Disposition: attachment, supporting Docker and remote clients.
+func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		s.writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+
+	filePath := cleanPath(r.URL.Query().Get("path"))
+	if filePath == "" {
+		s.writeError(w, http.StatusBadRequest, "path parameter required")
+		return
+	}
+
+	info, err := os.Stat(filePath)
+	if err != nil {
+		s.writeError(w, http.StatusNotFound, "file not found")
+		return
+	}
+	if info.IsDir() {
+		s.writeError(w, http.StatusBadRequest, "path is a directory")
+		return
+	}
+
+	filename := filepath.Base(filePath)
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", filename))
+	http.ServeFile(w, r, filePath)
+}
+
+// ensureRNNoiseModel writes the embedded RNNoise neural network model to temp storage
+// if not already present and returns its escaped FFmpeg filter path.
+func ensureRNNoiseModel() (string, error) {
+	modelPath := filepath.Join(os.TempDir(), "edeth_sh.rnnn")
+	if info, err := os.Stat(modelPath); err == nil && info.Size() == int64(len(rnnoiseModelBytes)) {
+		return EscapeFilterPath(modelPath), nil
+	}
+	if err := os.WriteFile(modelPath, rnnoiseModelBytes, 0644); err != nil {
+		return "", fmt.Errorf("failed to extract RNNoise model: %v", err)
+	}
+	return EscapeFilterPath(modelPath), nil
+}
+
+// audioEnhanceRequest is the request payload for Audio Denoise & Loudness Normalization.
+type audioEnhanceRequest struct {
+	InputFile     string `json:"inputFile"`
+	OutputFile    string `json:"outputFile"`
+	DenoiseMode   string `json:"denoiseMode"`   // "none", "ai", "ai_strong", "light", "medium", "strong"
+	NormalizeMode string `json:"normalizeMode"` // "none", "streaming", "podcast", "broadcast", "dynamic"
+}
+
+// handleAudioEnhance handles POST /api/audio/enhance.
+func (s *Server) handleAudioEnhance(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		s.writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+
+	var req audioEnhanceRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		s.writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+
+	req.InputFile = cleanPath(req.InputFile)
+	req.OutputFile = cleanPath(req.OutputFile)
+
+	if req.InputFile == "" {
+		s.writeError(w, http.StatusBadRequest, "inputFile is required")
+		return
+	}
+	if _, err := os.Stat(req.InputFile); os.IsNotExist(err) {
+		s.writeError(w, http.StatusBadRequest, "input file does not exist")
+		return
+	}
+
+	var filters []string
+	switch strings.ToLower(req.DenoiseMode) {
+	case "ai":
+		modelPath, err := ensureRNNoiseModel()
+		if err != nil {
+			s.writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		filters = append(filters, "aresample=48000", fmt.Sprintf("arnndn=m='%s'", modelPath), "aformat=sample_fmts=s16p", "aresample=44100")
+	case "ai_strong":
+		modelPath, err := ensureRNNoiseModel()
+		if err != nil {
+			s.writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		filters = append(filters, "highpass=f=80", "aresample=48000", fmt.Sprintf("arnndn=m='%s'", modelPath), "aformat=sample_fmts=s16p", "aresample=44100")
+	case "light":
+		filters = append(filters, "afftdn=nf=-25")
+	case "medium":
+		filters = append(filters, "highpass=f=80", "afftdn=nf=-20")
+	case "strong":
+		filters = append(filters, "highpass=f=100", "anlmdn=s=0.0001:p=0.002:r=0.006", "afftdn=nf=-18")
+	}
+
+	switch strings.ToLower(req.NormalizeMode) {
+	case "streaming":
+		filters = append(filters, "loudnorm=I=-14:TP=-1.5:LRA=11")
+	case "podcast":
+		filters = append(filters, "loudnorm=I=-16:TP=-1.5:LRA=7")
+	case "broadcast":
+		filters = append(filters, "loudnorm=I=-23:TP=-2.0:LRA=7")
+	case "dynamic":
+		filters = append(filters, "dynaudnorm=f=150:g=15")
+	}
+
+	if len(filters) == 0 {
+		s.writeError(w, http.StatusBadRequest, "select at least one enhancement (denoise or normalize)")
+		return
+	}
+
+	if req.OutputFile == "" {
+		ext := filepath.Ext(req.InputFile)
+		base := strings.TrimSuffix(req.InputFile, ext)
+		req.OutputFile = base + "_enhanced" + ext
+	}
+
+	filterChain := strings.Join(filters, ",")
+	task := s.createTask()
+
+	go func() {
+		defer cleanTempIfUpload(req.InputFile)
+
+		info, err := ProbeFile(req.InputFile)
+		duration := 0.0
+		hasVideo := false
+		if err == nil {
+			duration = info.Duration
+			for _, st := range info.Streams {
+				if st.Type == "video" {
+					hasVideo = true
+					break
+				}
+			}
+		}
+
+		sendTaskLog(task, 5, "processing", "Analyzing audio stream...",
+			fmt.Sprintf("Applying filter chain: %s", filterChain))
+
+		args := []string{"-v", "error", "-i", req.InputFile, "-af", filterChain}
+		if hasVideo {
+			args = append(args, "-c:v", "copy", "-c:a", "aac", "-b:a", "192k")
+		} else {
+			switch strings.ToLower(filepath.Ext(req.OutputFile)) {
+			case ".mp3":
+				args = append(args, "-c:a", "libmp3lame", "-b:a", "192k")
+			case ".wav":
+				args = append(args, "-c:a", "pcm_s16le")
+			case ".flac":
+				args = append(args, "-c:a", "flac")
+			case ".ogg":
+				args = append(args, "-c:a", "libvorbis")
+			default:
+				args = append(args, "-c:a", "aac", "-b:a", "192k")
+			}
+		}
+		args = append(args, "-y", req.OutputFile)
+
+		err = RunFFmpegContext(task.ctx, args, duration, func(progress float64, line string) {
+			sendTaskLog(task, 5+progress*0.9, "processing", fmt.Sprintf("Enhancing audio: %.1f%%", progress), line)
+		})
+		if err != nil {
+			failTask(task, fmt.Sprintf("audio enhancement failed: %v", err))
+			return
+		}
+
+		outStat, _ := os.Stat(req.OutputFile)
+		msg := "Audio enhancement complete"
+		if outStat != nil {
+			msg = fmt.Sprintf("Audio enhancement complete (%.2f MB)", float64(outStat.Size())/(1024*1024))
+		}
+		sendTaskLog(task, 100, "complete", msg, msg)
+		completeTask(task, req.OutputFile)
+	}()
+
+	s.writeJSON(w, http.StatusOK, map[string]string{
+		"taskId":     task.ID,
+		"outputFile": req.OutputFile,
+	})
+}

@@ -1,6 +1,6 @@
 # Multi-stage Cloud-Native Dockerfile for Edeth
-# Stage 1: Build binary
-FROM golang:1.21-alpine AS builder
+# Stage 1: Build binary using latest official Go Alpine image
+FROM golang:alpine AS builder
 
 WORKDIR /app
 
@@ -15,8 +15,8 @@ COPY go.mod ./
 COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o edeth .
 
-# Stage 2: Final lightweight runtime container with FFmpeg
-FROM alpine:3.19
+# Stage 2: Final lightweight runtime container with latest Alpine & FFmpeg
+FROM alpine:latest
 
 # Install runtime dependencies: FFmpeg, fontconfig, fonts for subtitles, and ca-certificates
 RUN apk add --no-cache ffmpeg ca-certificates tzdata fontconfig ttf-dejavu \

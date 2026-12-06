@@ -39,6 +39,7 @@ const App = {
     const pages = {
       home:      () => this.renderHome(),
       watermark: () => this.renderWatermark(),
+      enhance:   () => this.renderEnhance(),
       subtitle:  () => this.renderSubtitle(),
       trim:      () => this.renderTrim(),
       extract:   () => this.renderExtract(),
@@ -84,6 +85,12 @@ const App = {
       'Audio Watermark Remover',
       'Remove repeating audio watermarks using FFT cross-correlation and least-squares phase cancellation. Provide the watermarked track and the raw watermark sample — Edeth removes only the watermark in seconds.',
       'wand', 'watermark', true
+    ));
+
+    grid.appendChild(EdethUI.createFeatureCard(
+      'Audio Enhancer (Denoise & LUFS)',
+      'Clean background hiss, fan noise, and normalize loudness to YouTube/Spotify (-14 LUFS) or Podcast (-16 LUFS) standards.',
+      'enhance', 'enhance'
     ));
 
     grid.appendChild(EdethUI.createFeatureCard(
@@ -348,6 +355,10 @@ const App = {
     const inputFile = EdethUI.createFileInput('trim-input', 'Input File (Video or Audio)', MEDIA_EXTS);
     form.appendChild(inputFile);
 
+    // Visual timeline & source preview container
+    const timelineMount = document.createElement('div');
+    form.appendChild(timelineMount);
+
     const timeRow = document.createElement('div');
     timeRow.className = 'time-inputs-row';
 
@@ -360,10 +371,68 @@ const App = {
     const outputFile = EdethUI.createFileInput('trim-output', 'Output File (auto-generated if empty)', MEDIA_EXTS);
     form.appendChild(outputFile);
 
+    const parseTimeToSec = (str) => {
+      const parts = (str || '').trim().split(':').map(Number);
+      if (parts.some(isNaN)) return 0;
+      if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+      if (parts.length === 2) return parts[0] * 60 + parts[1];
+      return parts[0] || 0;
+    };
+
+    let activeTimeline = null;
+    const loadTrimTimeline = async (filePath) => {
+      timelineMount.innerHTML = '';
+      activeTimeline = null;
+      if (!filePath) return;
+
+      const isAudio = AUDIO_EXTS.some(ext => filePath.toLowerCase().endsWith(ext));
+      const srcPlayer = isAudio
+        ? EdethUI.createAudioPlayer('trim-src-preview', filePath, 'Source Audio Preview')
+        : EdethUI.createVideoPlayer('trim-src-preview', filePath, 'Source Video Preview');
+      srcPlayer.style.marginTop = '8px';
+      srcPlayer.style.marginBottom = '16px';
+      timelineMount.appendChild(srcPlayer);
+
+      try {
+        const res = await fetch('/api/media-info?path=' + encodeURIComponent(filePath));
+        if (res.ok) {
+          const info = await res.json();
+          if (info && info.duration > 0) {
+            const dur = info.duration;
+            if (!endTime.getValue() || endTime.getValue() === '00:00:00') {
+              endTime.setValue(EdethUI.formatDuration(dur));
+            }
+            activeTimeline = EdethUI.createVisualTrimTimeline('trim-visual-timeline', dur, (s, e, sStr, eStr) => {
+              startTime.setValue(sStr);
+              endTime.setValue(eStr);
+              const mediaEl = srcPlayer.querySelector('video, audio');
+              if (mediaEl && Math.abs(mediaEl.currentTime - s) > 0.5) {
+                mediaEl.currentTime = s;
+              }
+            });
+            timelineMount.insertBefore(activeTimeline, srcPlayer.nextSibling);
+          }
+        }
+      } catch (e) {
+        console.warn('Could not probe media duration for visual timeline:', e);
+      }
+    };
+
+    const syncInputsToTimeline = () => {
+      if (activeTimeline) {
+        activeTimeline.setRange(parseTimeToSec(startTime.getValue()), parseTimeToSec(endTime.getValue()));
+      }
+    };
+    startTime.querySelector('input').addEventListener('change', syncInputsToTimeline);
+    endTime.querySelector('input').addEventListener('change', syncInputsToTimeline);
+
     inputFile.getInput().addEventListener('change', () => {
       const val = inputFile.getValue();
-      if (val && !outputFile.getValue()) {
-        outputFile.setValue(EdethUI.generateOutputName(val, '_trimmed'));
+      if (val) {
+        if (!outputFile.getValue()) {
+          outputFile.setValue(EdethUI.generateOutputName(val, '_trimmed'));
+        }
+        loadTrimTimeline(val);
       }
     });
 
@@ -766,6 +835,114 @@ const App = {
     form.appendChild(terminal);
 
     const card = EdethUI.createCard('Compression Settings', form);
+    page.appendChild(card);
+    return page;
+  },
+
+  // ==============================
+  // AUDIO ENHANCER PAGE (DENOISE & LOUDNESS NORMALIZER)
+  // ==============================
+  renderEnhance() {
+    const page = document.createElement('div');
+
+    page.appendChild(EdethUI.createPageHeader(
+      'Audio Enhancer (Denoise & Loudness Normalizer)',
+      'Reduce background hiss, fan noise, and normalize loudness to broadcast/streaming LUFS standards for audio or video.'
+    ));
+
+    const form = document.createElement('div');
+
+    const inputFile = EdethUI.createFileInput('enh-input', 'Input Audio or Video File', MEDIA_EXTS);
+    form.appendChild(inputFile);
+
+    const optionsRow = document.createElement('div');
+    optionsRow.style.display = 'grid';
+    optionsRow.style.gridTemplateColumns = 'repeat(auto-fit, minmax(220px, 1fr))';
+    optionsRow.style.gap = '14px';
+
+    const denoiseSelect = EdethUI.createSelect('enh-denoise', 'AI Neural & FFT Noise Reduction', [
+      { value: 'ai', text: 'AI Neural Denoise (RNNoise RNN Model - Best for Voice)' },
+      { value: 'ai_strong', text: 'AI Neural + Highpass 80Hz (Studio Podcast)' },
+      { value: 'medium', text: 'FFT Medium (Voice Highpass 80Hz + FFT Denoise)' },
+      { value: 'light', text: 'FFT Light (Gentle Noise Floor -25dB)' },
+      { value: 'strong', text: 'DSP Strong (Highpass + Non-Local Means + FFT)' },
+      { value: 'none', text: 'Off (No Denoise)' }
+    ]);
+
+    const normSelect = EdethUI.createSelect('enh-norm', 'Loudness Normalization (LUFS)', [
+      { value: 'streaming', text: 'YouTube / Spotify (-14 LUFS)' },
+      { value: 'podcast', text: 'Podcast / Voice (-16 LUFS)' },
+      { value: 'broadcast', text: 'Broadcast TV (-23 LUFS)' },
+      { value: 'dynamic', text: 'Dynamic Range Normalizer' },
+      { value: 'none', text: 'Off (No Normalization)' }
+    ]);
+
+    optionsRow.appendChild(denoiseSelect);
+    optionsRow.appendChild(normSelect);
+    form.appendChild(optionsRow);
+
+    const outputFile = EdethUI.createFileInput('enh-output', 'Output Enhanced File (auto-generated if empty)', MEDIA_EXTS);
+    form.appendChild(outputFile);
+
+    inputFile.getInput().addEventListener('change', () => {
+      const val = inputFile.getValue();
+      if (val && !outputFile.getValue()) {
+        outputFile.setValue(EdethUI.generateOutputName(val, '_enhanced'));
+      }
+    });
+
+    const progress = EdethUI.createProgressBar('enh-progress');
+    const terminal = EdethUI.createTaskTerminal('enh-terminal');
+
+    const submitBtn = EdethUI.createButton('Enhance Audio', async () => {
+      const input = inputFile.getValue();
+      const output = outputFile.getValue() || EdethUI.generateOutputName(input, '_enhanced');
+      const denoiseMode = denoiseSelect.getValue();
+      const normalizeMode = normSelect.getValue();
+
+      if (!input) { EdethUI.showToast('Please select an input audio or video file', 'error'); return; }
+      if (denoiseMode === 'none' && normalizeMode === 'none') {
+        EdethUI.showToast('Please enable Denoise or Loudness Normalization', 'error');
+        return;
+      }
+
+      submitBtn.disabled = true;
+      outputFile.setValue(output);
+
+      const body = document.getElementById('enh-terminal-body');
+      if (body) body.innerHTML = '';
+
+      try {
+        const data = await this.apiCall('/api/audio/enhance', {
+          inputFile: input,
+          outputFile: output,
+          denoiseMode: denoiseMode,
+          normalizeMode: normalizeMode
+        });
+
+        this.subscribeProgress(data.taskId, 'enh-progress', 'enh-terminal', (res) => {
+          submitBtn.disabled = false;
+          if (res && res.status === 'complete') {
+            const oldP = page.querySelector('#enh-preview');
+            if (oldP) oldP.remove();
+            const isAudio = AUDIO_EXTS.some(ext => output.toLowerCase().endsWith(ext));
+            const player = isAudio
+              ? EdethUI.createABComparisonPlayer('enh-preview', input, output, [])
+              : EdethUI.createVideoPlayer('enh-preview', output, 'Enhanced Video Preview');
+            page.appendChild(player);
+          }
+        });
+      } catch (err) {
+        submitBtn.disabled = false;
+      }
+    }, 'primary', 'lg');
+
+    form.appendChild(document.createElement('br'));
+    form.appendChild(submitBtn);
+    form.appendChild(progress);
+    form.appendChild(terminal);
+
+    const card = EdethUI.createCard('Enhancement Settings', form);
     page.appendChild(card);
     return page;
   },
