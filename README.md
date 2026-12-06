@@ -28,7 +28,7 @@ It provides a dark-obsidian glassmorphism web interface for **AI neural noise re
 ## 📸 Screenshots
 
 <p align="center">
-  <img src="https://github.com/user-attachments/assets/edfa2500-533a-429c-b558-51da635daff8" alt="Edeth Screenshot" width="85%">
+  <img src="https://github.com/user-attachments/assets/ecceb962-16bc-4ead-8bc7-71a3558d62e0" alt="Edeth Screenshot" width="85%">
 </p>
 
 ## ✨ Features
